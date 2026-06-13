@@ -1,0 +1,63 @@
+name: Build MIPS payload
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "payload/source/**"
+      - "build/**"
+      - ".github/workflows/build-mips.yml"
+  pull_request:
+    paths:
+      - "payload/source/**"
+      - "build/**"
+      - ".github/workflows/build-mips.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Cross-compile MIPS binaries
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential wget bzip2 tar file
+
+      # Cache the Bootlin mips32 toolchain and the dropbear tarball so reruns
+      # don't re-download ~100 MB each time. Keyed on the build script so a
+      # toolchain/dropbear version bump invalidates the cache automatically.
+      - name: Cache toolchain and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/toolchains
+            build/tmp/dropbear-*.tar.bz2
+          key: harmony-mips-${{ runner.os }}-${{ hashFiles('build/build_harmony_tools_kali.sh') }}
+
+      - name: Build MIPS payload
+        run: sh build/build_harmony_tools_kali.sh
+
+      - name: Show build manifest
+        run: |
+          echo "=== MANIFEST.txt ==="
+          cat build/output/MANIFEST.txt
+          echo "=== file types ==="
+          cat build/output/FILES
+
+      - name: Upload payload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: harmony-mips-payload
+          path: |
+            build/output/codex_*
+            build/output/dropbearmulti
+            build/output/MD5SUMS
+            build/output/FILES
+            build/output/MANIFEST.txt
+          if-no-files-found: error
