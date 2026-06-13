@@ -1,0 +1,115 @@
+name: Build & release payload
+
+# Builds the MIPS payload and packages a self-contained install bundle.
+#  - On every branch push / PR / manual run: build + upload the bundle as a
+#    workflow artifact (for testing).
+#  - On a v* tag push: also publish a GitHub Release with the bundle attached,
+#    so users download a zip instead of cloning the repo.
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths:
+      - "payload/source/**"
+      - "payload/scripts/**"
+      - "payload/mqtt/**"
+      - "build/**"
+      - "install_webui.*"
+      - "Install_Harmony_Control.cmd"
+      - "restore_backup.ps1"
+      - ".github/workflows/release.yml"
+  pull_request:
+    paths:
+      - "payload/source/**"
+      - "build/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Cross-compile and package
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential wget bzip2 tar file zip
+
+      - name: Cache toolchain and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/toolchains
+            build/tmp/dropbear-*.tar.bz2
+          key: harmony-mips-${{ runner.os }}-${{ hashFiles('build/build_harmony_tools_kali.sh') }}
+
+      - name: Build MIPS payload
+        run: sh build/build_harmony_tools_kali.sh
+
+      - name: Assemble payload/bin from build output
+        run: |
+          BINS="codex_dhcpd codex_portal codex_hbus codex_hal_ltcp codex_bthid_keyboard codex_webui dropbearmulti"
+          mkdir -p payload/bin
+          for b in $BINS; do
+            install -m 0755 "build/output/$b" "payload/bin/$b"
+          done
+          ( cd payload/bin && file $BINS > FILES )
+          ( cd payload/bin && { ls -l $BINS; md5sum $BINS; } > MANIFEST.txt )
+          echo "=== payload/bin/FILES ==="
+          cat payload/bin/FILES
+
+      - name: Determine version
+        id: ver
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=dev-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Package install bundle
+        id: pkg
+        run: |
+          VERSION="${{ steps.ver.outputs.version }}"
+          STAGE="harmony-hub-control-${VERSION}"
+          ZIP="${STAGE}.zip"
+          rm -rf "$STAGE" "$ZIP"
+          mkdir -p "$STAGE"
+          # Install tools and docs the user needs to flash the hub.
+          cp install_webui.py install_webui.ps1 Install_Harmony_Control.cmd \
+             restore_backup.ps1 README.md "$STAGE"/
+          [ -d docs ] && cp -r docs "$STAGE"/docs
+          [ -d examples ] && cp -r examples "$STAGE"/examples
+          # Deployable payload: built binaries + scripts + mqtt plugin
+          # (the C sources are not needed to install).
+          mkdir -p "$STAGE/payload"
+          cp -r payload/bin payload/scripts payload/mqtt "$STAGE/payload"/
+          zip -r -q "$ZIP" "$STAGE"
+          echo "stage=$STAGE" >> "$GITHUB_OUTPUT"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "=== bundle contents ==="
+          unzip -l "$ZIP"
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.stage }}
+          path: ${{ steps.pkg.outputs.zip }}
+          if-no-files-found: error
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.pkg.outputs.zip }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true

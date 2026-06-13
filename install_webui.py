@@ -420,9 +420,36 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+REQUIRED_BINARIES = (
+    "codex_dhcpd",
+    "codex_portal",
+    "codex_hbus",
+    "codex_hal_ltcp",
+    "codex_bthid_keyboard",
+    "codex_webui",
+    "dropbearmulti",
+)
+
+
+def check_payload_present() -> None:
+    missing = [b for b in REQUIRED_BINARIES if not (PAYLOAD / "bin" / b).is_file()]
+    if missing:
+        raise RuntimeError(
+            "missing MIPS binaries in payload/bin: "
+            + ", ".join(missing)
+            + ".\nThe binaries are not committed to the repository. Download the "
+            "prebuilt install bundle (harmony-hub-control-<version>.zip) from the "
+            "project's Releases page and run the installer from the unzipped "
+            "folder, or build them locally with "
+            "`sh build/build_harmony_tools_kali.sh` and copy build/output/* into "
+            "payload/bin/."
+        )
+
+
 def main(argv: list[str]) -> int:
     try:
         args = parse_args(argv)
+        check_payload_present()
         args.hub_host = prompt_if_missing(args.hub_host, "Harmony hub IP address", True, args.no_prompt)
 
         if not args.key_path:

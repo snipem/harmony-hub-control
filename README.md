@@ -35,7 +35,8 @@ MQTT credentials, firmware dumps, or personal backups.
   install_webui.py         Linux/macOS Python installer for rooted hubs
   restore_backup.ps1       Restores the installer's hub-side backup
   payload/
-    bin/                   MIPS binaries shipped to the hub
+    bin/                   MIPS binaries shipped to the hub (built by CI,
+                           not committed; present in the release bundle)
     scripts/               Init, recovery, Dropbear wrappers, cloud suppression
     mqtt/                  MQTT bridge Lua plugin
     source/                C sources for the native helper binaries
@@ -54,7 +55,23 @@ MQTT credentials, firmware dumps, or personal backups.
 ```
 
 The shipped binaries target the Harmony Hub's MIPS big-endian Linux userspace.
-No build server is required to install the current payload.
+You do not build anything yourself: download the prebuilt install bundle from
+the [Releases](../../releases) page.
+
+## Download
+
+Grab the latest `harmony-hub-control-<version>.zip` from the
+[Releases](../../releases) page and unzip it. The bundle contains the install
+tools and the prebuilt `payload/` — there is no need to clone this repository
+to install. Run the installer from the unzipped folder:
+
+```bash
+cd harmony-hub-control-<version>
+python3 install_webui.py --hub-host <hub-ip> --hub-id <numeric-id>
+```
+
+Each release zip is built and published automatically by the
+`Build & release payload` GitHub Actions workflow when a `v*` tag is pushed.
 
 ## Quick Install
 
@@ -162,11 +179,15 @@ Restore the newest backup created by the installer:
 Keep changes scoped and reviewable:
 
 1. Edit `payload/source/codex_webui.c` or the relevant payload script/plugin.
-2. Rebuild MIPS binaries only when native source changes.
-3. Replace the corresponding file under `payload/bin/`.
-4. Update `payload/bin/MANIFEST.txt`.
-5. Install to a test hub with `install_webui.ps1` on Windows or `install_webui.py` on Linux/macOS.
-6. Verify the dashboard, IR import, Bluetooth HID, MQTT, and rollback paths.
+2. Rebuild the MIPS binaries when native source changes. The binaries are no
+   longer committed: either let CI build them (push the branch and download the
+   bundle artifact from the `Build & release payload` workflow run) or build
+   locally with `sh build/build_harmony_tools_kali.sh` and copy
+   `build/output/*` into `payload/bin/`.
+3. Install to a test hub with `install_webui.ps1` on Windows or `install_webui.py` on Linux/macOS.
+4. Verify the dashboard, IR import, Bluetooth HID, MQTT, and rollback paths.
+5. Cut a release by pushing a `v*` tag; CI publishes the install bundle to the
+   Releases page.
 
 Do not commit local secrets, hub backups, firmware dumps, root tooling, or
 credentials. See `docs/SECURITY.md` before sharing the repository.

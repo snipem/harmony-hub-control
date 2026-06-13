@@ -45,6 +45,22 @@ build/tmp/
 *.elf
 *.map
 
+# Compiled MIPS payload binaries (built by CI / build_harmony_tools_kali.sh,
+# shipped via GitHub Releases instead of being committed)
+/payload/bin/codex_dhcpd
+/payload/bin/codex_portal
+/payload/bin/codex_hbus
+/payload/bin/codex_hal_ltcp
+/payload/bin/codex_bthid_keyboard
+/payload/bin/codex_webui
+/payload/bin/dropbearmulti
+/payload/bin/FILES
+/payload/bin/MANIFEST.txt
+
+# Packaged install bundles
+/harmony-hub-control-*.zip
+/harmony-hub-control-*/
+
 # Python and PowerShell scratch
 __pycache__/
 *.pyc
