@@ -43,21 +43,29 @@ jobs:
       - name: Build MIPS payload
         run: sh build/build_harmony_tools_kali.sh
 
-      - name: Show build manifest
+      # Drop the freshly cross-compiled binaries into payload/bin (the directory
+      # that gets deployed to the hub), replacing the prebuilt copies tracked in
+      # git, and regenerate the FILES/MANIFEST metadata to match. This makes the
+      # uploaded payload/ tree a dynamically built, ready-to-deploy artifact.
+      - name: Assemble payload/bin from build output
         run: |
-          echo "=== MANIFEST.txt ==="
-          cat build/output/MANIFEST.txt
-          echo "=== file types ==="
-          cat build/output/FILES
+          BINS="codex_dhcpd codex_portal codex_hbus codex_hal_ltcp codex_bthid_keyboard codex_webui dropbearmulti"
+          for b in $BINS; do
+            install -m 0755 "build/output/$b" "payload/bin/$b"
+          done
+          ( cd payload/bin && file $BINS > FILES )
+          ( cd payload/bin && { ls -l $BINS; md5sum $BINS; } > MANIFEST.txt )
 
-      - name: Upload payload binaries
+      - name: Show payload manifest
+        run: |
+          echo "=== payload/bin/FILES ==="
+          cat payload/bin/FILES
+          echo "=== payload/bin/MANIFEST.txt ==="
+          cat payload/bin/MANIFEST.txt
+
+      - name: Upload payload directory
         uses: actions/upload-artifact@v4
         with:
-          name: harmony-mips-payload
-          path: |
-            build/output/codex_*
-            build/output/dropbearmulti
-            build/output/MD5SUMS
-            build/output/FILES
-            build/output/MANIFEST.txt
+          name: harmony-payload
+          path: payload/
           if-no-files-found: error
